@@ -611,6 +611,8 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-off
   }
 
   window.addEventListener('hashchange',show);
+  /* Beim Öffnen immer mit dem Profil starten, auch wenn noch ein alter Unterpunkt in der Adresse steht */
+  if(location.hash){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
   show();
 }
 </script>
