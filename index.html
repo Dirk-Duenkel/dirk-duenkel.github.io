@@ -20,7 +20,7 @@
 /* ===== FARBEN (hier ändern) =====
    Erster Wert = helle Ansicht, zweiter Wert = dunkle Ansicht */
 :root{
-  color-scheme:light dark;
+  color-scheme:dark;   /* immer dunkel. Für automatisch hell/dunkel: "light dark" */
   --bg:light-dark(#ffffff,#0f1116);          /* Hintergrund Inhalt */
   --ink:light-dark(#15171c,#e9ebf0);         /* Textfarbe */
   --muted:light-dark(#5a606b,#a3a9b5);       /* graue Nebentexte */
@@ -33,7 +33,7 @@
   --serif:Georgia,"Times New Roman",serif;
   --sans:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
 }
-:root[data-theme=light]{color-scheme:light}
+:root[data-theme=light]{color-scheme:dark}
 :root[data-theme=dark]{color-scheme:dark}
 
 *{box-sizing:border-box;min-width:0}
