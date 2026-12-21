@@ -535,7 +535,7 @@ function handle(text, typed){
   const useful = wi >= 0 || fin || r.darts.length || r.total !== null;
   if (!typed){ if ((r.bad.length && !r.darts.length) || !useful) flashIgnored(); else clearFlash(); }
   if (r.total !== null && !turn.darts.length){ commit(r.total); return; }
-  if (r.darts.length) addDarts(r.darts);
+  if (r.darts.length){ addDarts(r.darts); if (!typed) status('Gezählt: ' + r.darts.map(d => d.label).join(' · ')); }
   if (turn && fin) finishTurn();
   else if (turn && typed && turn.darts.length) commit();
 }
@@ -731,7 +731,7 @@ function loadVoices(){
   if (saved && voices.some(v => v.name === saved)) sel.value = saved;
 }
 try { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
-let talking = false, talkEnd = 0;
+let talking = false, talkEnd = 0, curUtter = null;
 function selfTalk(){ return talking || Date.now() - talkEnd < 700; }
 function speak(t, force){
   if (!t || (!force && (!S || !S.voice))) return;
@@ -742,7 +742,10 @@ function speak(t, force){
     if (v){ u.voice = v; u.lang = v.lang; } else u.lang = 'de-DE';
     u.rate = +$('vrate').value || 1;
     talking = true; buf = ''; clearTimeout(bufTimer);
-    u.onend = u.onerror = () => { talkEnd = Date.now(); talking = false; };
+    curUtter = u;   /* Referenz halten, sonst meldet Chrome das Ende manchmal nie */
+    const done = () => { if (curUtter === u){ talkEnd = Date.now(); talking = false; } };
+    u.onend = u.onerror = done;
+    setTimeout(done, Math.min(8000, 1500 + t.length * 90));   /* Sicherheitsnetz */
     speechSynthesis.speak(u);
   } catch (e) {}
 }
@@ -764,7 +767,7 @@ const DONE_END = /(\d|daneben|vorbei|nix|bull|bulls|bullseye|fertig|weiter|korre
 function quick(){ return (turn || training || words(buf).some(w => KEY.test(w))) && DONE_END.test(buf.trim()); }
 let lastFinal = 0;
 function gotFinal(t){
-  if (selfTalk()){ heard('(eigene Ansage überhört)', true); return; }
+  if (selfTalk()){ heard('Während der Ansage gehört, nicht gezählt: ' + t.trim(), true); return; }
   buf += (buf && !/^\s/.test(t) ? ' ' : '') + t; lastFinal = Date.now(); heard(buf.trim(), true); armBuf(quick() ? 250 : 900);
 }
 function gotPartial(t){
