@@ -341,6 +341,7 @@ function words(text){
   let t = ' ' + text.toLowerCase().replace(/[.,;:!?„“"()\-]/g, ' ') + ' ';
   t = t.replace(/([a-zäöüß])(\d)/g, '$1 $2').replace(/(\d)([a-zäöüß])/g, '$1 $2');
   t = t.replace(/bull'?s ?eye|bulls ?eye/g, ' bullseye ');
+  t = t.replace(/\b(ein|zwei|drei)mal\b/g, (m, z) => ({ein:'1', zwei:'2', drei:'3'}[z]) + ' mal');
   t = t.replace(/(doppel|double|triple|tripel|trippel|dreifach|einfach|single)(?=[a-zäöü0-9])/g, '$1 ');
   return t.split(/\s+/).filter(Boolean).map(w => (w in WORDS) ? String(WORDS[w]) : w);
 }
@@ -383,6 +384,7 @@ function parse(ws){
     if (BULL.test(w)){ darts.push(mkDart(mult === 2 ? 2 : 1, 25)); mult = 1; continue; }
     if (/^\d+$/.test(w)){
       let n = +w;
+      if (n >= 1 && n <= 3 && (ws[i+1] === 'mal' || ws[i+1] === 'x') && MISS.test(ws[i+2] || '')){ for (let k = 0; k < n; k++) darts.push(mkDart(0, 0)); i += 2; continue; }
       if ((n === 2 || n === 3) && (ws[i+1] === 'mal' || ws[i+1] === 'x') && /^\d+$/.test(ws[i+2] || '')){ mult = n; i++; continue; }
       nums.push(n);
       if (VALID(n) || punkte){ const d = mkDart(mult, n); if (d) darts.push(d); else bad.push(w); mult = 1; continue; }
@@ -432,6 +434,8 @@ function addDarts(ds){
   }
   armTurn(); showTurn();
 }
+/* Wurf beenden: fehlende Pfeile zählen als daneben */
+function finishTurn(){ if (!turn) return; const need = 3 - turn.darts.length; if (need > 0) addDarts(Array.from({length: need}, () => mkDart(0, 0))); else commit(); }
 function commit(total){
   clearTimeout(turnTimer);
   if (!turn) return;
@@ -448,13 +452,13 @@ function handle(text, typed){
     return;
   }
   if (botBlocks()) return;
-  const fin = ws.some(w => /^(fertig|weiter|nächster|nächste|ende)$/.test(w));
+  const fin = ws.some(w => /^(fertig|weiter|nächster|nächste|ende|wechsel)$/.test(w));
   let wi = -1;
   ws.forEach((w, i) => { if (KEY.test(w)) wi = i; });
   if (wi < 0 && !turn && !typed){
     if (!training){ status('Ohne Startwort (Score, Ansage, Treffer, Wurf) ignoriert.'); flashIgnored(); return; }
     const r0 = parse(ws);
-    if (!r0.darts.length && r0.total === null){ status('Keine Zahl erkannt.'); flashIgnored(); return; }
+    if (!r0.darts.length && r0.total === null && !fin){ status('Keine Zahl erkannt.'); flashIgnored(); return; }
     if (S.winner !== null){ status('Leg ist vorbei. „Neues Leg“ drücken.'); return; }
     openTurn(r0.player >= 0 ? r0.player : S.cur);
   }
@@ -472,7 +476,8 @@ function handle(text, typed){
   if (!typed){ if ((r.bad.length && !r.darts.length) || !useful) flashIgnored(); else clearFlash(); }
   if (r.total !== null && !turn.darts.length){ commit(r.total); return; }
   if (r.darts.length) addDarts(r.darts);
-  if (turn && (fin || typed) && turn.darts.length) commit();
+  if (turn && fin) finishTurn();
+  else if (turn && typed && turn.darts.length) commit();
 }
 
 /* ---------- Rechnen ---------- */
@@ -792,7 +797,7 @@ $('modD').addEventListener('click', () => setMod(2));
 $('modT').addEventListener('click', () => setMod(3));
 $('bmiss').addEventListener('click', () => { setMod(1); clickDart(mkDart(0, 0)); });
 $('bundo').addEventListener('click', () => S && handle('korrektur', false));
-$('bdone').addEventListener('click', () => { if (turn && turn.darts.length) commit(); });
+$('bdone').addEventListener('click', () => { if (!S || botBlocks() || S.winner !== null) return; if (!turn) openTurn(S.cur); finishTurn(); });
 
 
 /* ---------- Computer-Gegner ---------- */
