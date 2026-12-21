@@ -765,8 +765,16 @@ function micUI(on){ micOn = on; if (!on) clearFlash(); nameState(); $('mic').cla
 /* Endet das Gehörte auf einem fertigen Treffer, wird fast sofort gerechnet, sonst kurz auf den Rest gewartet */
 const DONE_END = /(\d|daneben|vorbei|nix|bull|bulls|bullseye|fertig|weiter|korrektur|punkte|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zehn|zig|zwanzig)\W*$/i;
 function quick(){ return (turn || training || words(buf).some(w => KEY.test(w))) && DONE_END.test(buf.trim()); }
-let lastFinal = 0;
+let lastFinal = 0, partUsed = '', partTimer = null, lastPart = '';
+/* Wörter von a, die nicht schon am Anfang von b stehen (für Teilstücke, die schon gezählt wurden) */
+function restAfter(a, b){
+  const A = a.trim().split(/\s+/).filter(Boolean), B = b.trim().split(/\s+/).filter(Boolean), n = x => x.toLowerCase().replace(/[^a-zäöüß0-9]/g, '');
+  let i = 0; while (i < A.length && i < B.length && n(A[i]) === n(B[i])) i++;
+  return A.slice(i).join(' ');
+}
 function gotFinal(t){
+  clearTimeout(partTimer);
+  if (partUsed){ t = restAfter(t, partUsed); partUsed = ''; lastPart = ''; if (!t.trim()) return; t = ' ' + t; }
   if (selfTalk()){ heard('Während der Ansage gehört, nicht gezählt: ' + t.trim(), true); return; }
   buf += (buf && !/^\s/.test(t) ? ' ' : '') + t; lastFinal = Date.now(); heard(buf.trim(), true); armBuf(quick() ? 250 : 900);
 }
@@ -776,7 +784,17 @@ function gotPartial(t){
     heard((buf + ' ' + t).trim(), false);
     /* Geräusche im Raum dürfen das Auswerten nicht ewig aufhalten: spätestens 1,5 s nach dem letzten erkannten Stück */
     if (buf){ clearTimeout(bufTimer); armBuf(Math.max(0, 1500 - (Date.now() - lastFinal))); }
-  } else if (buf) armBuf(quick() ? 250 : 900);
+    /* Bleibt ein Teilstück eine Sekunde gleich und endet auf einem fertigen Treffer, wird es schon gezählt,
+       auch wenn die Erkennung den Satz noch nicht abgeschlossen hat (z. B. weil es im Raum laut ist) */
+    lastPart = t; clearTimeout(partTimer);
+    partTimer = setTimeout(() => {
+      const add = restAfter(lastPart, partUsed);
+      if (!add || !DONE_END.test(add) || selfTalk()) return;
+      partUsed = lastPart;
+      buf += (buf ? ' ' : '') + add; lastFinal = Date.now(); heard(buf.trim(), true);
+      if (quick()) armBuf(0); else armBuf(900);
+    }, 1000);
+  } else { clearTimeout(partTimer); if (buf) armBuf(quick() ? 250 : 900); }
 }
 function armBuf(ms){ clearTimeout(bufTimer); bufTimer = setTimeout(() => { const t = buf.trim(); buf = ''; if (t) handle(t, false); }, ms); }
 
