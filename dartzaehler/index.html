@@ -467,7 +467,7 @@ let turn = null, turnTimer = null;
 function openTurn(pl){
   turn = {player: pl, darts: []}; S.cur = pl; armTurn(); showTurn();
 }
-function armTurn(){ clearTimeout(turnTimer); turnTimer = setTimeout(() => { if (turn && turn.darts.length) commit(); else { turn = null; render(); } }, 40000); }
+function armTurn(){ clearTimeout(turnTimer); turnTimer = setTimeout(() => { if (turn && turn.darts.length) commit(); else { turn = null; render(); } }, 180000); }
 function showTurn(){
   if (!turn) return;
   const p = S.players[turn.player], n = turn.darts.length;
@@ -730,6 +730,8 @@ function loadVoices(){
   if (saved && voices.some(v => v.name === saved)) sel.value = saved;
 }
 try { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; } catch (e) {}
+let talking = false, talkEnd = 0;
+function selfTalk(){ return talking || Date.now() - talkEnd < 700; }
 function speak(t, force){
   if (!t || (!force && (!S || !S.voice))) return;
   try {
@@ -738,6 +740,8 @@ function speak(t, force){
     const v = voices.find(x => x.name === $('vsel').value) || voices[0];
     if (v){ u.voice = v; u.lang = v.lang; } else u.lang = 'de-DE';
     u.rate = +$('vrate').value || 1;
+    talking = true; buf = ''; clearTimeout(bufTimer);
+    u.onend = u.onerror = () => { talkEnd = Date.now(); talking = false; };
     speechSynthesis.speak(u);
   } catch (e) {}
 }
@@ -757,8 +761,19 @@ function micUI(on){ micOn = on; if (!on) clearFlash(); nameState(); $('mic').cla
 /* Endet das Gehörte auf einem fertigen Treffer, wird fast sofort gerechnet, sonst kurz auf den Rest gewartet */
 const DONE_END = /(\d|daneben|vorbei|nix|bull|bulls|bullseye|fertig|weiter|korrektur|punkte|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zehn|zig|zwanzig)\W*$/i;
 function quick(){ return (turn || training || words(buf).some(w => KEY.test(w))) && DONE_END.test(buf.trim()); }
-function gotFinal(t){ buf += (buf && !/^\s/.test(t) ? ' ' : '') + t; heard(buf.trim(), true); armBuf(quick() ? 250 : 900); }
-function gotPartial(t){ if (t){ clearTimeout(bufTimer); heard((buf + ' ' + t).trim(), false); } else if (buf) armBuf(quick() ? 250 : 900); }
+let lastFinal = 0;
+function gotFinal(t){
+  if (selfTalk()){ heard('(eigene Ansage überhört)', true); return; }
+  buf += (buf && !/^\s/.test(t) ? ' ' : '') + t; lastFinal = Date.now(); heard(buf.trim(), true); armBuf(quick() ? 250 : 900);
+}
+function gotPartial(t){
+  if (selfTalk()) return;
+  if (t){
+    heard((buf + ' ' + t).trim(), false);
+    /* Geräusche im Raum dürfen das Auswerten nicht ewig aufhalten: spätestens 1,5 s nach dem letzten erkannten Stück */
+    if (buf){ clearTimeout(bufTimer); armBuf(Math.max(0, 1500 - (Date.now() - lastFinal))); }
+  } else if (buf) armBuf(quick() ? 250 : 900);
+}
 function armBuf(ms){ clearTimeout(bufTimer); bufTimer = setTimeout(() => { const t = buf.trim(); buf = ''; if (t) handle(t, false); }, ms); }
 
 const MIC_LOST = {hidden:'Fenster war im Hintergrund', upstream_error:'Verbindung zur Spracherkennung abgebrochen', rate_limited:'Mikro gerade belegt', time_limit:'nach 60 Minuten beendet', unavailable:'hier nicht verfügbar', not_granted:'Mikro nicht erlaubt', dismissed:'Frage geschlossen'};
