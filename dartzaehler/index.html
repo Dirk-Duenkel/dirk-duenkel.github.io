@@ -203,6 +203,7 @@ details .in{padding:0 20px 18px}
 .help ol{margin:4px 0 8px;padding-left:22px;color:#c9d1da}
 .help li{margin:3px 0}
 .help b{color:var(--ink)}
+.help .tip{background:#2a2412;border:1px solid #5a4a1a;border-radius:10px;padding:10px 14px;color:#f1e4c4}
 .help code{background:#0d1218;color:var(--cream);padding:2px 6px;border-radius:6px;font-size:15px;overflow-wrap:anywhere}
 </style>
   <form class="typerow" id="typeform">
@@ -252,14 +253,14 @@ details .in{padding:0 20px 18px}
   <p>Hinweis: Wenn du die Seite als heruntergeladene Datei per Doppelklick öffnest, fragt der Browser öfter nach dem Mikro. Über die Internetadresse fragt er nur einmal.</p>
 
   <h3>3. Würfe ansagen</h3>
+  <p class="tip"><b>Wichtigster Tipp:</b> Zahlen nie direkt hintereinander sagen. Entweder mit „und“ verbinden, zum Beispiel <code>Triple 20 und 19 und Doppel 16</code>, oder jeden Pfeil einzeln ansagen, sobald er steckt, mit einer kurzen Pause dazwischen. Sonst macht die Spracherkennung aus „20 19“ schnell „2019“ und aus „1 5“ eine 15.</p>
   <ol>
    <li>Erst das Startwort und den Namen sagen: <code>Score Dirk</code>. Statt „Score“ gehen auch <code>Ansage</code>, <code>Treffer</code> oder <code>Wurf</code>.</li>
    <li>Dann jeden Pfeil ansagen, sobald er steckt: <code>Triple 20</code>, <code>19</code>, <code>Doppel 16</code>. Nach jedem Pfeil ändern sich Rest, Checkout-Wege und Tabelle.</li>
    <li>Nach dem dritten Pfeil ist der Nächste dran. Er sagt wieder sein Startwort.</li>
   </ol>
-  <p>Alles auf einmal geht auch: <code>Score Dirk Triple 20, 5, Doppel 16</code>. Ohne Namen zählt der Wurf für den Spieler, der dran ist.</p>
+  <p>Alles auf einmal geht auch: <code>Score Dirk Triple 20 und 5 und Doppel 16</code>. Ohne Namen zählt der Wurf für den Spieler, der dran ist.</p>
   <p>Diese Wörter versteht die Seite: <code>Triple</code> oder <code>dreifach</code>, <code>Doppel</code>, <code>einfach</code> oder <code>Single</code>, <code>daneben</code>, <code>Bull</code> (25), <code>Bullseye</code> oder <code>Doppel Bull</code> (50). Bei 301 und 501 geht auch die Summe: <code>Score Dirk 85 Punkte</code>. Das Wort „Punkte“ ist dabei wichtig, sonst wird 85 als 8 und 5 gelesen.</p>
-  <p>Zwei einstellige Zahlen hintereinander („1, 5“) macht die Spracherkennung gern zu „15“. Dann <code>1 und 5</code> oder <code>einfach 1, einfach 5</code> sagen, oder nach jedem Pfeil kurz absetzen.</p>
 
   <h3>4. Farbe des Namens</h3>
   <p>Der große Name oben zeigt, ob du ansagen kannst. <b>Weiß:</b> Mikro ist aus. <b>Rot:</b> Mikro ist an, aber erst muss das Startwort kommen. Rot wird er auch kurz, wenn etwas gehört wurde, das nicht zählt. Dann den Pfeil noch einmal sagen. <b>Grün:</b> Der Wurf ist offen, Treffer können angesagt werden.</p>
