@@ -309,7 +309,14 @@ details .in{padding:0 20px 18px}
 .act{min-height:60px;font:700 24px "Barlow Condensed",Inter,sans-serif;background:#1b222b;border:1px solid var(--line)}
 .act.go{background:var(--green);border-color:var(--green)}
 .act.warn{color:#ff9aa6}
-#log{margin:0;padding:0;list-style:none;display:grid;gap:6px;max-height:52vh;overflow:auto}
+#log{margin:0;padding:0;list-style:none;display:grid;gap:6px;max-height:230px;overflow:auto}
+.roster{padding:18px;display:grid;gap:12px}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chip{min-height:48px;background:#1b222b;border:1px solid var(--line);font:700 22px "Barlow Condensed",Inter,sans-serif;position:relative}
+.chip[aria-pressed=true]{background:var(--red);border-color:#ff8a96}
+.chip .no{position:absolute;top:4px;right:8px;font:600 12px Inter,sans-serif;opacity:.85}
+.rhint{margin:0;color:var(--mut);font-size:13px}
+.roster .act{min-height:52px;font-size:20px}
 #log li{background:#0d1218;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px;color:#c9d1da}
 #log li:first-child{border-color:#4a3d16;color:#fff}
 #log:empty::before{content:"Noch keine Würfe.";color:var(--mut);font-size:14px}
@@ -325,6 +332,12 @@ details .in{padding:0 20px 18px}
   <h2>Verlauf</h2>
   <ol id="log"></ol>
  </aside>
+ <section class="side panel roster" aria-label="Spieler auswählen">
+  <h2>Spieler auswählen</h2>
+  <div class="chips" id="roster"></div>
+  <p class="rhint" id="rhint">Antippen in Wurfreihenfolge, noch mal antippen entfernt.</p>
+  <button type="button" class="act go" id="rstart">Mit diesen Spielern starten</button>
+ </section>
  </div>
 </div>
 
@@ -1002,6 +1015,27 @@ function botTick(){
   };
   botTimers.push(setTimeout(step, 1200));
 }
+
+
+/* ---------- Spieler per Knopf auswählen ---------- */
+const ROSTER = ['Bart', 'Daniel', 'Dirk', 'Matthias', 'Moritz', 'Norman'];
+function listNames(){ return $('names').value.split(',').map(x => x.trim()).filter(Boolean); }
+function drawRoster(){
+  const sel = listNames();
+  $('roster').innerHTML = ROSTER.map(n => { const i = sel.indexOf(n); return '<button type="button" class="chip" data-n="' + esc(n) + '" aria-pressed="' + (i >= 0) + '">' + esc(n) + (i >= 0 ? '<span class="no">' + (i + 1) + '.</span>' : '') + '</button>'; }).join('');
+}
+$('roster').addEventListener('click', e => {
+  const b = e.target.closest('[data-n]'); if (!b) return;
+  const n = b.dataset.n;
+  let sel = listNames().filter(x => x !== 'Computer' && !/^Spieler \d+$/.test(x));
+  sel = sel.includes(n) ? sel.filter(x => x !== n) : sel.concat(n);
+  $('names').value = sel.join(', ');
+  drawRoster();
+  $('rhint').textContent = sel.length ? 'Ausgewählt: ' + sel.join(', ') + '. Dann auf „Mit diesen Spielern starten“.' : 'Antippen in Wurfreihenfolge, noch mal antippen entfernt.';
+});
+$('rstart').addEventListener('click', () => { if (botBlocks()) return; newGame(); drawRoster(); });
+$('names').addEventListener('input', drawRoster);
+drawRoster();
 
 /* ---------- Bedienung ---------- */
 $('typeform').addEventListener('submit', e => { e.preventDefault(); const v = $('typed').value.trim(); if (v){ heard(v, true); handle(v, true); $('typed').value = ''; } });
