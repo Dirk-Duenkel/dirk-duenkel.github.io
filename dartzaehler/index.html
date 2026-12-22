@@ -291,6 +291,8 @@ details .in{padding:0 20px 18px}
   <h3>10. Neues Leg, Reihenfolge, Legs und Runden</h3>
   <p>„Neues Leg“ spielt mit denselben Leuten weiter. Dabei wird neu sortiert: Wer am schlechtesten stand, fängt an, der Gewinner wirft zuletzt. „Neues Spiel“ mit denselben Namen sortiert genauso, setzt aber die Legs auf 0. Neben dem Namen steht die Runde. Am Ende des Legs steht in der Meldung und im Verlauf, in welcher Runde und bei 301/501 mit wie vielen Pfeilen gewonnen wurde.</p>
 
+  <p><b>Streubild:</b> Ist ein Leg bei 301 oder 501 gewonnen, zeigt die Seite für jeden Spieler eine Scheibe mit allen Treffern. Zwischendurch geht das über „Streubild“ rechts unter „Neues Leg“. „Alle Legs“ nimmt die früheren Legs dazu. Damit ein Wurf auftaucht, müssen die Pfeile einzeln angesagt oder getippt sein. Die Summe allein reicht nicht.</p>
+
   <h3>11. Ansage</h3>
   <p>Mit dem Haken „Ansage“ sagt die Seite den Stand laut an. Stimme und Tempo stellst du unter „Spiel und Spieler“ ein, mit „Probe hören“ kannst du testen. Die besten Stimmen hat Microsoft Edge, zum Beispiel „Katja Online (Natural)“.</p>
 
@@ -328,6 +330,7 @@ details .in{padding:0 20px 18px}
    <button type="button" class="act go" id="bdone">Fertig</button>
    <button type="button" class="act warn" id="bundo">Korrektur</button>
    <button type="button" class="act" id="newleg">Neues Leg</button>
+   <button type="button" class="act" id="bstreu">Streubild</button>
   </div>
   <h2>Verlauf</h2>
   <ol id="log"></ol>
@@ -341,6 +344,30 @@ details .in{padding:0 20px 18px}
  </div>
 </div>
 
+<style>
+/* ---------- Streubild ---------- */
+#streu{width:min(1100px,calc(100vw - 28px));max-width:none;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);padding:0;border:1px solid var(--line);border-radius:22px;background:#0b0f14;color:var(--ink);overflow:auto;overscroll-behavior:contain}
+#streu::backdrop{background:#000b}
+.sthead{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px 12px 22px;background:#0b0f14;border-bottom:1px solid var(--line)}
+.sthead h2{margin:0 auto 0 0;font-size:30px}
+.sthead button{min-height:48px}
+#stall[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+#stgrid{display:grid;gap:14px;padding:16px 16px 6px}
+.stp{padding:12px 14px 14px;text-align:center}
+.stp h3{margin:0 0 6px;font-size:28px}
+.stp h3 small{color:var(--gold);font-size:18px;margin-left:8px}
+.stp svg{display:block;width:100%;max-height:calc(100vh - 330px);max-height:max(200px,calc(100dvh - 330px));margin:0 auto}
+.stp p{margin:8px 0 0;color:#c9d1da;font-size:15px;line-height:1.45}
+.stnote{margin:0;padding:6px 22px 18px;color:var(--mut);font-size:13px}
+.stopen{min-height:44px;background:var(--gold);color:#1a1405;font:700 22px "Barlow Condensed",Inter,sans-serif}
+.tab #bstreu{display:none}
+</style>
+<dialog id="streu" aria-labelledby="sth">
+ <div class="sthead"><h2 id="sth">Streubild</h2><button type="button" class="b2" id="stall" aria-pressed="false">Alle Legs</button><button type="button" class="b2" id="stleg">Neues Leg</button><button type="button" class="b1" id="stclose" autofocus>Schließen</button></div>
+ <div id="stgrid"></div>
+ <p class="stnote">Die Seite kennt nur das getroffene Feld. Wo der Punkt innerhalb des Feldes sitzt, ist zufällig. Punkte außerhalb der Scheibe sind Fehlwürfe.</p>
+</dialog>
+
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -353,10 +380,10 @@ const isCr = m => m === 'cricket' || m === 'cutthroat';
 let S = null, hist = [];
 
 /* ---------- Spielzustand ---------- */
-function freshPlayer(name){ return {name, bot: name === 'Computer', score:0, darts:0, scored:0, marks:{}, pts:0, legs:0, last:''}; }
+function freshPlayer(name){ return {name, bot: name === 'Computer', score:0, darts:0, scored:0, marks:{}, pts:0, legs:0, last:'', hits:[], old:[], sums:0, oldSums:0}; }
 function resetLeg(){
   const start = isCr(S.mode) ? 0 : +S.mode;
-  for (const p of S.players){ p.score = start; p.darts = 0; p.scored = 0; p.pts = 0; p.last = ''; p.marks = {}; CR.forEach(n => p.marks[n] = 0); }
+  for (const p of S.players){ p.score = start; p.darts = 0; p.scored = 0; p.pts = 0; p.last = ''; p.old = (p.old || []).concat(p.hits || []); p.hits = []; p.oldSums = (p.oldSums || 0) + (p.sums || 0); p.sums = 0; p.marks = {}; CR.forEach(n => p.marks[n] = 0); }
   stopBot(); turn = null; clearTimeout(turnTimer);
   S.cur = S.starter; S.winner = null; S.turns = 0; S.msg = S.players[S.cur].name + ' fängt an.'; S.msgCls = '';
 }
@@ -599,10 +626,11 @@ function apply(pi, r){
     }
     const lbl = r.total !== null ? sum + ' Punkte' : r.darts.map(d => d.label).join(' · ') + ' = ' + sum;
     p.darts += thrown;
+    if (r.total !== null) p.sums = (p.sums || 0) + 1; else p.hits = (p.hits || []).concat(r.darts.map(d => d.label));   /* fürs Streubild */
     if (bust){ text = p.name + ': ' + lbl + ', überworfen. Bleibt ' + p.score + '.' + why; say = p.name + ', überworfen, ' + p.score; cls = 'bust'; p.last = lbl + ' (überworfen)'; }
     else {
       p.score = rem; p.scored += sum; p.last = lbl;
-      if (won){ S.winner = pi; p.legs++; text = p.name + ' checkt ' + sum + ' aus und gewinnt das Leg in Runde ' + roundNo() + ', mit ' + p.darts + ' Pfeilen!'; say = p.name + ' gewinnt'; cls = 'win'; }
+      if (won){ S.winner = pi; p.legs++; text = p.name + ' checkt ' + sum + ' aus und gewinnt das Leg in Runde ' + roundNo() + ', mit ' + p.darts + ' Pfeilen!'; say = p.name + ' gewinnt'; cls = 'win'; streuSoon(); }
       else { text = p.name + ': ' + lbl + '. Rest ' + rem + '.'; say = p.name + ', ' + sum + '. Rest ' + rem; }
     }
   } else {
@@ -694,9 +722,11 @@ function render(){
       if (ws.length) h = '<span class="lbl">Noch ' + (left === 1 ? '1 Pfeil' : left + ' Pfeile') + ':</span>' + ws.map(w => '<span class="way">' + esc(w) + '</span>').join('');
       else if (r <= 170 || !S.dout) h = '<span class="none">Mit ' + (left === 1 ? '1 Pfeil' : left + ' Pfeilen') + ' nicht auszumachen.</span>';
     }
+    if (S.winner !== null) h = '<button type="button" class="stopen">Streubild ansehen</button>';
     $('tco').innerHTML = h;
   }
   drawPad();
+  $('bstreu').hidden = isCr(S.mode);
   $('modeline').textContent = (S.mode === 'cricket' ? 'Cricket' : S.mode === 'cutthroat' ? 'Cricket Cutthroat · wenigste Punkte gewinnen' : S.mode + (S.dout ? ' · Double Out' : ' · Single Out')) + ' · ' + S.players.length + ' Spieler';
   $('msg').textContent = S.msg; $('msg').className = S.msgCls;
   if (!isCr(S.mode)){
@@ -1036,6 +1066,64 @@ $('roster').addEventListener('click', e => {
 $('rstart').addEventListener('click', () => { if (botBlocks()) return; newGame(); drawRoster(); });
 $('names').addEventListener('input', drawRoster);
 drawRoster();
+
+/* ---------- Streubild für 301 und 501 ---------- */
+const BOARD = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+let stAll = false;
+const pt = (r, a) => (r * Math.sin(a)).toFixed(1) + ' ' + (-r * Math.cos(a)).toFixed(1);
+const ring = (r1, r2, a1, a2, f) => '<path d="M' + pt(r1, a1) + 'L' + pt(r2, a1) + 'A' + r2 + ' ' + r2 + ' 0 0 1 ' + pt(r2, a2) + 'L' + pt(r1, a2) + 'A' + r1 + ' ' + r1 + ' 0 0 0 ' + pt(r1, a1) + 'Z" fill="' + f + '"/>';
+/* Maße einer echten Scheibe in mm */
+const BOARD_SVG = (() => {
+  const w = Math.PI / 10; let h = '<circle r="196" fill="#0d0d0e" stroke="#333" stroke-width="1.5"/>';
+  BOARD.forEach((n, i) => {
+    const a = i * w - w / 2, b = a + w, dark = i % 2 === 0, s = dark ? '#17191c' : '#b9ae90', c = dark ? '#9c2233' : '#14693f';
+    h += ring(15.9, 99, a, b, s) + ring(99, 107, a, b, c) + ring(107, 162, a, b, s) + ring(162, 170, a, b, c);
+    h += '<text x="' + (183 * Math.sin(i * w)).toFixed(1) + '" y="' + (-183 * Math.cos(i * w)).toFixed(1) + '" fill="#cfd5db" font-size="19" font-weight="700" text-anchor="middle" dominant-baseline="central">' + n + '</text>';
+  });
+  return h + '<circle r="15.9" fill="#14693f"/><circle r="6.35" fill="#9c2233"/>';
+})();
+/* fester Zufall: derselbe Pfeil sitzt bei jedem Öffnen an derselben Stelle */
+function rnd(str){ let h = 2166136261; for (const c of str){ h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+function hitPos(l, key){
+  const R = rnd(key), any = R() * 2 * Math.PI, area = (a, b) => Math.sqrt(a * a + R() * (b * b - a * a));
+  if (l === '–') return [area(203, 216), any];
+  if (l === 'Bull') return [area(0, 4), any];
+  if (l === '25') return [area(9, 13), any];
+  const m = l[0] === 'T' ? 3 : l[0] === 'D' ? 2 : 1, n = +l.replace(/\D/g, ''), a = (BOARD.indexOf(n) + (R() - .5) * .74) * Math.PI / 10;
+  if (m === 3) return [area(101, 105), a];
+  if (m === 2) return [area(164, 168), a];
+  return [R() < .32 ? area(36, 94) : area(112, 157), a];
+}
+function streuCard(p){
+  const now = p.hits || [], old = p.old || [], hits = stAll ? old.concat(now) : now, off = stAll ? 0 : old.length;
+  const open = (p.sums || 0) + (stAll ? p.oldSums || 0 : 0);
+  const dots = hits.map((l, i) => { const [r, a] = hitPos(l, p.name + '|' + (i + off) + '|' + l); return '<circle cx="' + (r * Math.sin(a)).toFixed(1) + '" cy="' + (-r * Math.cos(a)).toFixed(1) + '" r="' + (S.players.length > 3 ? 6.5 : 4.6) + '"/>'; }).join('');
+  const cnt = {}; hits.forEach(l => { const k = l === 'Bull' ? '25' : l.replace(/^[TD]/, ''); if (l !== '–') cnt[k] = (cnt[k] || 0) + 1; });
+  const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], c = f => hits.filter(f).length;
+  const t = c(l => l[0] === 'T'), d = c(l => l[0] === 'D' || l === 'Bull'), m = c(l => l === '–');
+  return '<div class="stp panel"><h3>' + esc(p.name) + (S.winner !== null && S.players[S.winner] === p ? '<small>gewinnt</small>' : '') + '</h3>' +
+    '<svg viewBox="-220 -220 440 440" role="img" aria-label="Streubild ' + esc(p.name) + '" font-family="Barlow Condensed,Inter,sans-serif">' + BOARD_SVG + '<g fill="#ffd23f" stroke="#000" stroke-width="1.4">' + dots + '</g></svg>' +
+    '<p>' + (hits.length ? hits.length + (hits.length === 1 ? ' Pfeil' : ' Pfeile') + ' · ' + t + ' Triple · ' + d + ' Doppel · ' + m + ' daneben' + (best && best[1] > 1 ? '<br>Am häufigsten: ' + (best[0] === '25' ? 'Bull' : best[0]) + ' (' + best[1] + '-mal)' : '') : 'Noch keine einzelnen Treffer.') +
+    (open ? '<br>' + open + (open === 1 ? ' Wurf' : ' Würfe') + ' nur als Summe angesagt, hier nicht dabei' : '') + '</p></div>';
+}
+function drawStreu(){
+  const n = S.players.length, wide = innerWidth > innerHeight, cols = innerWidth < 640 ? 1 : n <= 3 ? n : n === 4 ? (wide ? 4 : 2) : wide ? 4 : 3;
+  $('stgrid').style.gridTemplateColumns = 'repeat(' + cols + ',minmax(0,1fr))';
+  $('stall').hidden = !S.players.some(p => (p.old && p.old.length) || p.oldSums);
+  $('stall').setAttribute('aria-pressed', stAll);
+  $('stall').textContent = stAll ? 'Nur dieses Leg' : 'Alle Legs';
+  $('stgrid').innerHTML = S.players.map(streuCard).join('');
+}
+function openStreu(){ if (!S || isCr(S.mode)) return; stAll = false; drawStreu(); if (!$('streu').open) $('streu').showModal(); $('streu').scrollTop = 0; }
+function closeStreu(){ if ($('streu').open) $('streu').close(); }
+/* Nach dem Sieg kurz den Endstand stehen lassen, dann das Streubild zeigen */
+function streuSoon(){ const s = S; setTimeout(() => { if (S === s && S.winner !== null && !document.querySelector('dialog[open]')) openStreu(); }, 2500); }
+$('stclose').addEventListener('click', closeStreu);
+$('streu').addEventListener('click', e => { if (e.target === $('streu')) closeStreu(); });
+$('stall').addEventListener('click', () => { stAll = !stAll; drawStreu(); });
+$('stleg').addEventListener('click', () => { closeStreu(); $('newleg').click(); });
+$('bstreu').addEventListener('click', openStreu);
+$('tco').addEventListener('click', e => { if (e.target.closest('.stopen')) openStreu(); });
 
 /* ---------- Bedienung ---------- */
 $('typeform').addEventListener('submit', e => { e.preventDefault(); const v = $('typed').value.trim(); if (v){ heard(v, true); handle(v, true); $('typed').value = ''; } });
