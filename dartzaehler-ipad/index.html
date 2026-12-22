@@ -297,6 +297,7 @@ details .in{padding:0 20px 18px}
 
   <h3>12. Auf dem Tablet</h3>
   <p>Auf dem iPad passt alles auf einen Bildschirm. Im Querformat ist das Tastenfeld rechts, im Hochformat unten. „Fertig“ und „Korrektur“ sitzen direkt darunter. Spieler, Modus, Ansage, Verlauf, das Feld zum Eintippen und diese Anleitung sind oben im „Menü“. Ist ein Leg gewonnen, wird aus „Fertig“ der Knopf „Neues Leg“.</p>
+  <p><b>Mikro auf dem iPad:</b> Das geht nur in Safari, über die Adresse <code>dirk-duenkel.github.io/dartzaehler-ipad</code>. In Claude gibt es auf dem iPad keine Spracherkennung. Nach jeder Ansage kurz Pause machen, bis der Treffer im Feld steht, dann den nächsten sagen.</p>
 
   <h3>13. Wenn etwas nicht klappt</h3>
   <p>Der Name bleibt rot: Startwort vergessen oder nicht verstanden. Unter „Gehört“ nachsehen, was angekommen ist. Das Mikro fragt ständig nach Erlaubnis: Die Seite ist als Datei geöffnet, besser die Internetadresse nutzen. Es wird nichts erkannt: Chrome oder Edge nehmen und prüfen, ob das richtige Mikrofon eingestellt ist. Ein Spiel geht nicht verloren, wenn du die Seite schließt, der Browser merkt sich den letzten Stand.</p>
@@ -433,7 +434,13 @@ html.tab,html.tab body{overscroll-behavior:none}
 .tab .many table.crt th.t{font-size:min(16px,4cqh)}
 .tab .many table.crt th.pn{font-size:18px}
 .tab .many .lastrow{display:none}
-@media(orientation:landscape){.tab #micinfo{display:none}}
+#micbox{max-width:min(560px,calc(100vw - 40px));padding:24px;border:1px solid var(--line);border-radius:22px;background:#10151b;color:var(--ink)}
+#micbox::backdrop{background:#000b}
+#micbox h2{margin:0 0 10px;font-size:28px}
+#micbox p{margin:0 0 18px;color:#c9d1da;font-size:17px}
+#micbox .mrow{display:flex;flex-wrap:wrap;gap:10px}
+#micbox a{display:inline-flex;align-items:center;min-height:48px;padding:0 18px;border-radius:12px;background:var(--green);color:#fff;font-weight:600;text-decoration:none}
+#micbox button{min-height:48px}
 @media(orientation:portrait){
  .tab header{grid-template-columns:minmax(0,1fr) auto}
  .tab .live{grid-column:1/-1;grid-row:2;min-height:40px}
@@ -466,6 +473,7 @@ html.tab,html.tab body{overscroll-behavior:none}
 #sheet #log{max-height:260px}
 @media(max-width:899px){.sbody{grid-template-columns:minmax(0,1fr)}.modes{grid-template-columns:repeat(4,1fr)}#sheet .chips{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
+<dialog id="micbox" aria-labelledby="mbt"><h2 id="mbt"></h2><p id="mbp"></p><div class="mrow"><a id="mba" href="https://dirk-duenkel.github.io/dartzaehler-ipad/" target="_blank" rel="noopener">In Safari öffnen</a><button type="button" class="b2" id="mbc">Schließen</button></div></dialog>
 <dialog id="sheet" aria-labelledby="stitle">
  <div class="shead"><h2 id="stitle">Menü</h2><button type="button" class="b2" id="snewleg">Neues Leg</button><button type="button" class="b1" id="sclose">Zurück zum Spiel</button></div>
  <div class="sbody" id="sbody"></div>
@@ -894,6 +902,11 @@ function speak(t, force){
     curUtter = u;   /* Referenz halten, sonst meldet Chrome das Ende manchmal nie */
     const done = () => { if (curUtter === u){ talkEnd = Date.now(); talking = false; } };
     u.onend = u.onerror = done;
+    if (IOS){
+      iosKill();                                              /* sonst bleibt die Erkennung in Safari nach der Ansage stumm */
+      let began = false; u.onstart = () => { began = true; };
+      setTimeout(() => { if (!began) done(); }, 1500);        /* Ansage kam nie, also nicht unnötig warten */
+    }
     setTimeout(done, Math.min(8000, 1500 + t.length * 90));   /* Sicherheitsnetz */
     speechSynthesis.speak(u);
   } catch (e) {}
@@ -970,6 +983,56 @@ function startDict(){
     status(c === 'not_granted' ? 'Mikro nicht erlaubt. Unten eintippen geht immer.' : 'Mikro nicht gestartet (' + (MIC_LOST[c] || c) + '). Nochmal tippen.');
   });
 }
+/* ---------- Spracherkennung in Safari auf dem iPad ----------
+   Safari meldet oft kein fertiges Ergebnis und verstummt im Dauerbetrieb. Deshalb viele kurze Sitzungen:
+   Steht der Text 0,7 s still, gilt er als gesagt, wird ausgewertet, und die nächste Sitzung beginnt. */
+const IOS = /iPad|iPhone/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let iosGen = 0, iosTimer = null, iosStall = null, iosGuard = null, iosFast = 0;
+function iosKill(){
+  iosGen++; clearTimeout(iosTimer); clearTimeout(iosStall); clearTimeout(iosGuard);
+  const r = rec; rec = null;
+  if (r){ r.onresult = r.onend = r.onerror = r.onstart = r.onaudiostart = null; try { r.abort(); } catch (e) {} }
+  if (want) iosTimer = setTimeout(iosStart, 400);
+}
+function iosStart(){
+  clearTimeout(iosTimer);
+  if (!want) return;
+  if (selfTalk()){ iosTimer = setTimeout(iosStart, 200); return; }
+  const gen = ++iosGen, t0 = Date.now(); let last = '', closed = false;
+  const r = rec = new SR(); r.lang = 'de-DE'; r.continuous = false; r.interimResults = true;
+  const next = ms => {
+    if (gen !== iosGen) return;
+    iosGen++; clearTimeout(iosStall); clearTimeout(iosGuard); r.onresult = r.onend = r.onerror = null;
+    if (want) iosTimer = setTimeout(iosStart, ms); else micUI(false);
+  };
+  const flush = () => { clearTimeout(iosStall); const t = last.trim(); last = ''; if (t && !closed){ closed = true; gotFinal(t); } };
+  const guard = ms => { clearTimeout(iosGuard); iosGuard = setTimeout(() => { flush(); try { r.abort(); } catch (e) {} next(300); }, ms); };
+  r.onresult = e => {
+    if (gen !== iosGen || closed) return;
+    lastHeard = Date.now(); iosFast = 0;
+    const all = Array.from(e.results), text = all.map(x => x[0].transcript.trim()).filter(Boolean).join(' ');
+    if (!text) return;
+    if (text !== last){ last = text; heard((buf + ' ' + text).trim(), false); clearTimeout(iosStall);
+      iosStall = setTimeout(() => { flush(); try { r.stop(); } catch (x) {} guard(500); }, all.every(x => x.isFinal) ? 150 : 700); }
+    guard(9000);
+  };
+  r.onerror = e => {
+    if (gen !== iosGen) return;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+      want = false; iosGen++; clearTimeout(iosStall); clearTimeout(iosGuard); micUI(false); status('Mikrofon gesperrt.');
+      micHelp('Mikrofon ist gesperrt', 'Bitte zwei Dinge prüfen. Erstens in Safari links in der Adresszeile auf das Seitenmenü tippen und bei den Website-Einstellungen das Mikrofon auf „Erlauben“ stellen. Zweitens in den iPad-Einstellungen unter Allgemein, Tastatur die Diktierfunktion einschalten. Dann die Seite neu laden. (Meldung: ' + e.error + ')', false);
+    } else if (e.error !== 'no-speech' && e.error !== 'aborted') status('Spracherkennung meldet: ' + e.error);
+  };
+  r.onend = () => {
+    if (gen !== iosGen) return;
+    flush();
+    if (Date.now() - t0 < 600 && !closed && ++iosFast >= 6){ want = false; iosFast = 0; status('Spracherkennung bricht sofort wieder ab. Mikro noch einmal antippen.'); }
+    next(80);
+  };
+  try { r.start(); micUI(true); guard(9000); } catch (e) { next(600); }
+}
+function micHelp(h, p, link){ $('mbt').textContent = h; $('mbp').textContent = p; $('mba').hidden = !link; $('mba').style.display = link ? '' : 'none'; if (!$('micbox').open) $('micbox').showModal(); }
+$('mbc').addEventListener('click', () => $('micbox').close());
 /* Browser-Erkennung mit Wachhund: Chrome hört manchmal still auf, ohne sich abzumelden. Dann wird neu gestartet. */
 let lastMicEvt = 0, lastHeard = 0, srGen = 0, watchdog = null;
 function startSR(){
@@ -1004,7 +1067,7 @@ setInterval(() => {
   const el = $('micinfo'); if (!el) return;
   if (!$('mic').classList.contains('on')){ el.textContent = ''; return; }
   const sec = lastHeard ? Math.round((Date.now() - lastHeard) / 1000) : null;
-  el.textContent = (dict ? 'Claude-Erkennung' : 'Browser-Erkennung') + (sec === null ? ' · wartet' : ' · zuletzt vor ' + sec + ' s');
+  el.textContent = (dict ? 'Claude-Erkennung' : IOS ? 'Safari' : 'Browser-Erkennung') + (sec === null ? ' · wartet' : ' · zuletzt vor ' + sec + ' s');
 }, 1000);
 function trainUI(){ $('train').setAttribute('aria-pressed', training); $('train').textContent = training ? 'Training an' : 'Training'; nameState(); }
 $('train').addEventListener('click', e => { e.stopPropagation(); training = !training; try { localStorage.setItem('dartzaehler.training', training ? '1' : '0'); } catch (x) {} trainUI(); status(training ? 'Training: Zahlen einfach ansagen, ohne Startwort.' : 'Startwort wieder nötig.'); });
@@ -1014,6 +1077,16 @@ $('mic').addEventListener('click', e => {
   if (dict){
     if (want || dict.active()){ want = false; dict.stop().catch(() => {}); micUI(false); return; }
     want = true; startDict(); return;
+  }
+  if (IOS && (window.claude?.use || !SR)){
+    micHelp('Hier geht das Mikrofon nicht', window.claude?.use ? 'In Claude gibt es auf dem iPad keine Spracherkennung für solche Seiten. In Safari geht es. Öffne dort diese Adresse: dirk-duenkel.github.io/dartzaehler-ipad' : 'Dieser Browser kann auf dem iPad keine Spracherkennung. Öffne die Seite bitte in Safari: dirk-duenkel.github.io/dartzaehler-ipad', true);
+    return;
+  }
+  if (IOS){
+    if (want){ want = false; iosKill(); micUI(false); return; }
+    want = true; iosFast = 0; status('');
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}   /* Ansage durch den Tipp freischalten */
+    iosStart(); return;
   }
   if (SR){
     if (want){ want = false; try { rec.stop(); } catch (e) {} micUI(false); return; }
