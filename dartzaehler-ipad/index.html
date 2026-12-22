@@ -231,6 +231,10 @@ details .in{padding:0 20px 18px}
     </div>
    </div>
   </details>
+  <details class="panel mlbox">
+   <summary>Mikro-Protokoll</summary>
+   <div class="in"><p class="rhint">Falls das Mikro hakt: Hier steht, was Safari gemeldet hat.</p><pre id="miclog">Noch nichts.</pre><button type="button" class="b2" id="mlcopy">Protokoll kopieren</button></div>
+  </details>
   <details class="panel help">
    <summary>So geht's</summary>
    <div class="in">
@@ -297,7 +301,7 @@ details .in{padding:0 20px 18px}
 
   <h3>12. Auf dem Tablet</h3>
   <p>Auf dem iPad passt alles auf einen Bildschirm. Im Querformat ist das Tastenfeld rechts, im Hochformat unten. „Fertig“ und „Korrektur“ sitzen direkt darunter. Spieler, Modus, Ansage, Verlauf, das Feld zum Eintippen und diese Anleitung sind oben im „Menü“. Ist ein Leg gewonnen, wird aus „Fertig“ der Knopf „Neues Leg“.</p>
-  <p><b>Mikro auf dem iPad:</b> Das geht nur in Safari, nicht in Chrome, über die Adresse <code>dirk-duenkel.github.io/dartzaehler-ipad</code>. In Claude gibt es auf dem iPad keine Spracherkennung. Nach jeder Ansage kurz Pause machen, bis der Treffer im Feld steht, dann den nächsten sagen.</p>
+  <p><b>Mikro auf dem iPad:</b> Das geht nur in Safari, nicht in Chrome, über die Adresse <code>dirk-duenkel.github.io/dartzaehler-ipad</code>. In Claude gibt es auf dem iPad keine Spracherkennung. Safari hört immer nur ein Stück zu. Sprich, solange der Knopf rot ist und „Hört zu“ zeigt. Danach wiederholt die Seite kurz, was sie gezählt hat, und hört dann wieder zu. Am schnellsten geht es, den ganzen Wurf auf einmal zu sagen: <code>Score Dirk Triple 20 und 5 und Doppel 16</code>. Bleibt das Mikro taub, Safari ganz schließen und neu öffnen.</p>
 
   <h3>13. Wenn etwas nicht klappt</h3>
   <p>Der Name bleibt rot: Startwort vergessen oder nicht verstanden. Unter „Gehört“ nachsehen, was angekommen ist. Das Mikro fragt ständig nach Erlaubnis: Die Seite ist als Datei geöffnet, besser die Internetadresse nutzen. Es wird nichts erkannt: Chrome oder Edge nehmen und prüfen, ob das richtige Mikrofon eingestellt ist. Ein Spiel geht nicht verloren, wenn du die Seite schließt, der Browser merkt sich den letzten Stand.</p>
@@ -434,6 +438,9 @@ html.tab,html.tab body{overscroll-behavior:none}
 .tab .many table.crt th.t{font-size:min(16px,4cqh)}
 .tab .many table.crt th.pn{font-size:18px}
 .tab .many .lastrow{display:none}
+#mic.busy{border-color:var(--gold);color:var(--gold)}
+#miclbl{min-width:4.6em;text-align:left}
+#miclog{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,Menlo,monospace;color:#c9d1da;max-height:300px;overflow:auto}
 #micbox{max-width:min(560px,calc(100vw - 40px));padding:24px;border:1px solid var(--line);border-radius:22px;background:#10151b;color:var(--ink)}
 #micbox::backdrop{background:#000b}
 #micbox h2{margin:0 0 10px;font-size:28px}
@@ -892,6 +899,7 @@ let talking = false, talkEnd = 0, curUtter = null;
 function selfTalk(){ return talking || Date.now() - talkEnd < 700; }
 function speak(t, force){
   if (!t || (!force && (!S || !S.voice))) return;
+  if (IOS && !force && (ios.r || ios.phase !== 'off')){ ios.say = t; ios.sayAt = Date.now(); return; }   /* erst sprechen, wenn die Aufnahme von selbst zu Ende ist */
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t);
@@ -902,11 +910,6 @@ function speak(t, force){
     curUtter = u;   /* Referenz halten, sonst meldet Chrome das Ende manchmal nie */
     const done = () => { if (curUtter === u){ talkEnd = Date.now(); talking = false; } };
     u.onend = u.onerror = done;
-    if (IOS){
-      iosKill();                                              /* sonst bleibt die Erkennung in Safari nach der Ansage stumm */
-      let began = false; u.onstart = () => { began = true; };
-      setTimeout(() => { if (!began) done(); }, 1500);        /* Ansage kam nie, also nicht unnötig warten */
-    }
     setTimeout(done, Math.min(8000, 1500 + t.length * 90));   /* Sicherheitsnetz */
     speechSynthesis.speak(u);
   } catch (e) {}
@@ -983,55 +986,116 @@ function startDict(){
     status(c === 'not_granted' ? 'Mikro nicht erlaubt. Unten eintippen geht immer.' : 'Mikro nicht gestartet (' + (MIC_LOST[c] || c) + '). Nochmal tippen.');
   });
 }
-/* ---------- Spracherkennung in Safari auf dem iPad ----------
-   Safari meldet oft kein fertiges Ergebnis und verstummt im Dauerbetrieb. Deshalb viele kurze Sitzungen:
-   Steht der Text 0,7 s still, gilt er als gesagt, wird ausgewertet, und die nächste Sitzung beginnt. */
+/* ---------- Spracherkennung in Safari auf dem iPad ---------- */
 const IOS = /iPad|iPhone/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const NOT_SAFARI = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\//.test(navigator.userAgent);   /* Chrome, Firefox, Edge, Opera, Google-App */
-let iosGen = 0, iosTimer = null, iosStall = null, iosGuard = null, iosFast = 0;
-function iosKill(){
-  iosGen++; clearTimeout(iosTimer); clearTimeout(iosStall); clearTimeout(iosGuard);
-  const r = rec; rec = null;
-  if (r){ r.onresult = r.onend = r.onerror = r.onstart = r.onaudiostart = null; try { r.abort(); } catch (e) {} }
-  if (want) iosTimer = setTimeout(iosStart, 400);
+/* Bekannter Safari-Fehler (WebKit 321436): Wird eine Aufnahme abgebrochen oder läuft Ton hinein, bleiben alle weiteren taub.
+   Darum hier streng im Wechsel: zuhören, bis Safari die Aufnahme selbst beendet, dann kurz sprechen, dann neu zuhören.
+   Nie stop() oder abort(), außer der Nutzer schaltet das Mikro aus und Safari macht nicht von selbst Schluss. */
+const ios = {phase: 'off', r: null, gen: 0, say: '', sayAt: 0, carry: '', fast: 0, n: 0, stall: null, guard: null, off: null};
+const micLog = [];
+function mlog(t){
+  micLog.push(new Date().toTimeString().slice(0, 8) + '  ' + t); if (micLog.length > 80) micLog.shift();
+  $('miclog').textContent = micLog.join('\n');
 }
-function iosStart(){
-  clearTimeout(iosTimer);
-  if (!want) return;
-  if (selfTalk()){ iosTimer = setTimeout(iosStart, 200); return; }
-  const gen = ++iosGen, t0 = Date.now(); let last = '', closed = false;
-  const r = rec = new SR(); r.lang = 'de-DE'; r.continuous = false; r.interimResults = true;
-  const next = ms => {
-    if (gen !== iosGen) return;
-    iosGen++; clearTimeout(iosStall); clearTimeout(iosGuard); r.onresult = r.onend = r.onerror = null;
-    if (want) iosTimer = setTimeout(iosStart, ms); else micUI(false);
+function iosUI(p){
+  ios.phase = p; micUI(p === 'listen');
+  $('mic').classList.toggle('busy', p === 'say');
+  if (p === 'say') $('miclbl').textContent = 'Moment …';
+}
+const spoken = d => d.n === 0 ? 'daneben' : d.n === 25 ? (d.m === 2 ? 'Bull' : '25') : (d.m === 3 ? 'Triple ' : d.m === 2 ? 'Doppel ' : '') + d.n;
+/* Was wurde seit dem letzten Auswerten neu gesagt? Safari schreibt "20" und "19" gern zu "2019" um. */
+function iosNew(full, used){
+  if (!used) return full;
+  const n = x => x.toLowerCase().replace(/[^a-zäöüß0-9]/g, ''), u = n(used);
+  if (n(full).startsWith(u)){ let k = 0, c = 0; while (c < u.length && k < full.length) if (n(full[k++])) c++; return full.slice(k).trim(); }
+  const F = full.split(/\s+/), U = used.split(/\s+/);
+  return F.length > U.length ? F.slice(U.length).join(' ') : '';
+}
+function iosTake(t){
+  t = (ios.carry + ' ' + t).trim(); ios.carry = '';
+  if (!t) return;
+  const w = words(t), last = w[w.length - 1] || '';
+  if (TRI.test(last) || DBL.test(last)){ ios.carry = t; mlog('halb: ' + t); return; }   /* "Triple" allein: auf die Zahl warten */
+  heard(t, true); mlog('gehört: ' + t);
+  const before = turn ? turn.darts.length : 0, who = turn && turn.player;
+  handle(t, false);
+  if (turn && S.voice){
+    const add = turn.player === who ? turn.darts.slice(before) : turn.darts;
+    ios.say = add.length ? add.map(spoken).join(', ') : S.players[turn.player].name; ios.sayAt = Date.now();
+  }
+}
+/* Kurz sprechen, danach sofort zuhören. Ohne Ton davor bleibt Safari oft taub, darum notfalls ganz leise. */
+function iosSay(){
+  if (!want){ iosUI('off'); return; }
+  if (document.hidden){ iosUI('off'); return; }
+  const gen = ++ios.gen, fresh = ios.say && Date.now() - ios.sayAt < 7000, t = fresh ? ios.say : 'ja';
+  ios.say = ''; iosUI('say');
+  let ended = false;
+  const go = why => { if (ended || gen !== ios.gen) return; ended = true; talking = false; talkEnd = 0; mlog('Ton ' + why); if (!want) iosUI('off'); else if (ios.say) iosSay(); else iosListen(); };
+  try {
+    const u = curUtter = new SpeechSynthesisUtterance(t), v = voices.find(x => x.name === $('vsel').value) || voices[0];
+    if (v){ u.voice = v; u.lang = v.lang; } else u.lang = 'de-DE';
+    u.rate = fresh ? +$('vrate').value || 1 : 1.6; u.volume = fresh ? 1 : .05;
+    let began = false; u.onstart = () => { began = true; };
+    u.onend = () => go('fertig'); u.onerror = e => go('Fehler ' + (e.error || ''));
+    setTimeout(() => { if (!began) go('kam nicht'); }, 2000);
+    setTimeout(() => go('zu lang'), 3000 + t.length * 110);
+    speechSynthesis.speak(u);
+  } catch (e) { go('nicht möglich'); }
+}
+function iosListen(){
+  const gen = ++ios.gen, t0 = Date.now(), nr = ++ios.n; let full = '', used = '', got = false;
+  const r = ios.r = new SR(); r.lang = 'de-DE'; r.continuous = false; r.interimResults = true;
+  const take = () => { clearTimeout(ios.stall); const t = iosNew(full, used); used = full; if (t && want) iosTake(t); };
+  const over = why => {
+    if (gen !== ios.gen) return;
+    take(); ios.gen++; clearTimeout(ios.guard); clearTimeout(ios.off); ios.r = null;
+    mlog('Aufnahme ' + nr + ' zu Ende (' + why + ', ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (got ? '' : ', nichts gehört') + ')');
+    if (!want){ iosUI('off'); return; }
+    if (!got && Date.now() - t0 < 600 && ++ios.fast >= 5){ want = false; ios.fast = 0; iosUI('off'); status('Spracherkennung bricht sofort ab. Safari ganz schließen und neu öffnen.'); return; }
+    iosSay();
   };
-  const flush = () => { clearTimeout(iosStall); const t = last.trim(); last = ''; if (t && !closed){ closed = true; gotFinal(t); } };
-  const guard = ms => { clearTimeout(iosGuard); iosGuard = setTimeout(() => { flush(); try { r.abort(); } catch (e) {} next(300); }, ms); };
+  r.onaudiostart = () => mlog('Aufnahme ' + nr + ' läuft');
   r.onresult = e => {
-    if (gen !== iosGen || closed) return;
-    lastHeard = Date.now(); iosFast = 0;
-    const all = Array.from(e.results), text = all.map(x => x[0].transcript.trim()).filter(Boolean).join(' ');
-    if (!text) return;
-    if (text !== last){ last = text; heard((buf + ' ' + text).trim(), false); clearTimeout(iosStall);
-      iosStall = setTimeout(() => { flush(); try { r.stop(); } catch (x) {} guard(500); }, all.every(x => x.isFinal) ? 150 : 700); }
-    guard(9000);
+    if (gen !== ios.gen) return;
+    const text = Array.from(e.results).map(x => x[0].transcript.trim()).filter(Boolean).join(' ');
+    if (!text || text === full) return;
+    full = text; got = true; ios.fast = 0; lastHeard = Date.now();
+    const neu = iosNew(full, used); if (!neu || !want) return;
+    ios.say = ''; heard((ios.carry + ' ' + neu).trim(), false);
+    clearTimeout(ios.stall); ios.stall = setTimeout(take, DONE_END.test(neu) ? 700 : 1300);
   };
   r.onerror = e => {
-    if (gen !== iosGen) return;
+    if (gen !== ios.gen) return;
+    mlog('Meldung: ' + e.error);
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
-      want = false; iosGen++; clearTimeout(iosStall); clearTimeout(iosGuard); micUI(false); status('Mikrofon gesperrt.');
+      want = false; ios.gen++; ios.r = null; clearTimeout(ios.stall); clearTimeout(ios.guard); iosUI('off'); status('Mikrofon gesperrt.');
       micHelp('Mikrofon ist gesperrt', 'Ist das hier Chrome oder ein anderer Browser? Dann bitte Safari nehmen, nur dort geht das Mikro. In Safari zwei Dinge prüfen: Erstens links in der Adresszeile auf das Seitenmenü tippen und bei den Website-Einstellungen das Mikrofon auf „Erlauben“ stellen. Zweitens in den iPad-Einstellungen unter Allgemein, Tastatur die Diktierfunktion einschalten. Dann die Seite neu laden. (Meldung: ' + e.error + ')', true);
-    } else if (e.error !== 'no-speech' && e.error !== 'aborted') status('Spracherkennung meldet: ' + e.error);
+      return;
+    }
+    setTimeout(() => over('nach Meldung'), 1200);
   };
-  r.onend = () => {
-    if (gen !== iosGen) return;
-    flush();
-    if (Date.now() - t0 < 600 && !closed && ++iosFast >= 6){ want = false; iosFast = 0; status('Spracherkennung bricht sofort wieder ab. Mikro noch einmal antippen.'); }
-    next(80);
-  };
-  try { r.start(); micUI(true); guard(9000); } catch (e) { next(600); }
+  r.onend = () => over('von selbst');
+  /* Meldet sich Safari 75 s gar nicht mehr, ist die Aufnahme tot. Alte liegen lassen, neue anfangen. */
+  ios.guard = setTimeout(() => over('keine Antwort'), 75000);
+  try { r.start(); iosUI('listen'); mlog('Aufnahme ' + nr + ' gestartet'); } catch (e) { mlog('Start ging nicht: ' + e.name); setTimeout(() => over('Startfehler'), 800); }
 }
+function iosToggle(){
+  if (want){
+    want = false; ios.say = ''; ios.carry = ''; clearTimeout(ios.stall);
+    if (ios.r){ micUI(false); $('miclbl').textContent = 'Geht aus …'; const r = ios.r; ios.off = setTimeout(() => { if (!want && ios.r === r){ mlog('Mikro ausgeschaltet'); try { r.stop(); } catch (e) {} } }, 6000); }
+    else { ios.gen++; iosUI('off'); }
+    return;
+  }
+  want = true; ios.fast = 0; status(''); clearTimeout(ios.off);
+  if (ios.r){ iosUI('listen'); return; }
+  if (talking || speechSynthesis.speaking){ iosUI('say'); const w = setInterval(() => { if (!want){ clearInterval(w); iosUI('off'); } else if (!speechSynthesis.speaking){ clearInterval(w); iosListen(); } }, 100); return; }
+  iosListen();
+}
+document.addEventListener('visibilitychange', () => { if (IOS && !document.hidden && want && !ios.r) iosSay(); });
+if (IOS) document.addEventListener('pointerup', () => { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} }, {once: true});   /* Ansage durch den ersten Tipp freischalten */
+$('mlcopy').addEventListener('click', () => { const t = navigator.userAgent + '\n' + micLog.join('\n'); try { navigator.clipboard.writeText(t).then(() => { $('mlcopy').textContent = 'Kopiert'; setTimeout(() => $('mlcopy').textContent = 'Protokoll kopieren', 2000); }, () => {}); } catch (e) {} });
 function micHelp(h, p, link){ $('mbt').textContent = h; $('mbp').textContent = p; $('mba').style.display = link && window.claude?.use ? '' : 'none'; $('mbcopy').style.display = link ? '' : 'none'; $('mbcopy').textContent = 'Adresse kopieren'; if (!$('micbox').open) $('micbox').showModal(); }
 $('mbcopy').addEventListener('click', () => {
   const ok = () => { $('mbcopy').textContent = 'Kopiert, jetzt in Safari einfügen'; }, no = () => { $('mbcopy').textContent = 'Kopieren geht hier nicht, bitte abtippen'; };
@@ -1088,10 +1152,7 @@ $('mic').addEventListener('click', e => {
     return;
   }
   if (IOS){
-    if (want){ want = false; iosKill(); micUI(false); return; }
-    want = true; iosFast = 0; status('');
-    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}   /* Ansage durch den Tipp freischalten */
-    iosStart(); return;
+    iosToggle(); return;
   }
   if (SR){
     if (want){ want = false; try { rec.stop(); } catch (e) {} micUI(false); return; }
@@ -1263,7 +1324,7 @@ $('board').addEventListener('click', e => { const b = e.target.closest('[data-i]
 /* Auf dem Tablet wandern Spielerauswahl, Einstellungen, Verlauf und Anleitung ins Menü, Fertig und Korrektur ans Tastenfeld */
 const sheet = $('sheet'), root = document.documentElement;
 const MODES = [['301', '301'], ['501', '501'], ['cricket', 'Cricket'], ['cutthroat', 'Cutthroat']];
-const MOVES = [['.acts', '.side.left'], ['.roster', '#sbody'], ['#setup', '#sbody'], ['.side.right', '#sbody', 'wide'], ['#typeform', '#sbody', 'wide'], ['.help', '#sbody', 'wide']]
+const MOVES = [['.acts', '.side.left'], ['.roster', '#sbody'], ['#setup', '#sbody'], ['.side.right', '#sbody', 'wide'], ['#typeform', '#sbody', 'wide'], ['.mlbox', '#sbody', 'wide'], ['.help', '#sbody', 'wide']]
   .map(([a, b, c]) => { const el = document.querySelector(a), home = document.createComment(a); el.before(home); return {el, to: document.querySelector(b), home, c}; });
 function isTablet(){
   return innerWidth >= 700 && innerHeight >= 500;
