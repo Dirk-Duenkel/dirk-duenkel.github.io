@@ -296,7 +296,7 @@ details .in{padding:0 20px 18px}
   <h3>10. Neues Leg, Reihenfolge, Legs und Runden</h3>
   <p>„Neues Leg“ spielt mit denselben Leuten weiter. Dabei wird neu sortiert: Wer am schlechtesten stand, fängt an, der Gewinner wirft zuletzt. „Neues Spiel“ mit denselben Namen sortiert genauso, setzt aber die Legs auf 0. Neben dem Namen steht die Runde. Am Ende des Legs steht in der Meldung und im Verlauf, in welcher Runde und bei 301/501 mit wie vielen Pfeilen gewonnen wurde.</p>
 
-  <p><b>Streubild:</b> Ist ein Leg bei 301 oder 501 gewonnen, zeigt die Seite für jeden Spieler eine Scheibe mit allen Treffern. Zwischendurch geht das über „Streubild“ im Menü. „Alle Legs“ nimmt die früheren Legs dazu. Damit ein Wurf auftaucht, müssen die Pfeile einzeln angesagt oder getippt sein. Die Summe allein reicht nicht.</p>
+  <p><b>Streubild:</b> Ist ein Leg bei 301 oder 501 gewonnen, zeigt die Seite für jeden Spieler eine Scheibe mit allen Treffern und seinem Schnitt pro drei Pfeile. Zwischendurch geht das über „Streubild“ im Menü. „Alle Legs“ nimmt die früheren Legs dazu. Damit ein Wurf auftaucht, müssen die Pfeile einzeln angesagt oder getippt sein. Die Summe allein reicht nicht.</p>
 
   <h3>11. Ansage</h3>
   <p>Mit dem Haken „Ansage“ sagt die Seite den Stand laut an. Stimme und Tempo stellst du unter „Spiel und Spieler“ ein, mit „Probe hören“ kannst du testen. Die besten Stimmen hat Microsoft Edge, zum Beispiel „Katja Online (Natural)“.</p>
@@ -501,8 +501,10 @@ html.tab,html.tab body{overscroll-behavior:none}
 .stp{padding:12px 14px 14px;text-align:center}
 .stp h3{margin:0 0 6px;font-size:28px}
 .stp h3 small{color:var(--gold);font-size:18px;margin-left:8px}
-.stp svg{display:block;width:100%;max-height:calc(100vh - 330px);max-height:max(200px,calc(100dvh - 330px));margin:0 auto}
-.stp p{margin:8px 0 0;color:#c9d1da;font-size:15px;line-height:1.45}
+.stp svg{display:block;width:100%;max-height:calc(100vh - 370px);max-height:max(200px,calc(100dvh - 370px));margin:0 auto}
+.stavg{margin-top:8px;color:var(--mut);font-size:17px}
+.stavg b{margin-left:4px;color:var(--gold);font:700 30px "Barlow Condensed",Inter,sans-serif;vertical-align:-2px}
+.stp p{margin:4px 0 0;color:#c9d1da;font-size:15px;line-height:1.45}
 .stnote{margin:0;padding:6px 22px 18px;color:var(--mut);font-size:13px}
 .stopen{min-height:44px;background:var(--gold);color:#1a1405;font:700 22px "Barlow Condensed",Inter,sans-serif}
 .tab #bstreu{display:none}
@@ -528,7 +530,7 @@ let S = null, hist = [];
 function freshPlayer(name){ return {name, bot: name === 'Computer', score:0, darts:0, scored:0, marks:{}, pts:0, legs:0, last:'', hits:[], old:[], sums:0, oldSums:0}; }
 function resetLeg(){
   const start = isCr(S.mode) ? 0 : +S.mode;
-  for (const p of S.players){ p.score = start; p.darts = 0; p.scored = 0; p.pts = 0; p.last = ''; p.old = (p.old || []).concat(p.hits || []); p.hits = []; p.oldSums = (p.oldSums || 0) + (p.sums || 0); p.sums = 0; p.marks = {}; CR.forEach(n => p.marks[n] = 0); }
+  for (const p of S.players){ p.oldDarts = (p.oldDarts || 0) + p.darts; p.oldScored = (p.oldScored || 0) + p.scored; p.score = start; p.darts = 0; p.scored = 0; p.pts = 0; p.last = ''; p.old = (p.old || []).concat(p.hits || []); p.hits = []; p.oldSums = (p.oldSums || 0) + (p.sums || 0); p.sums = 0; p.marks = {}; CR.forEach(n => p.marks[n] = 0); }
   stopBot(); turn = null; clearTimeout(turnTimer);
   S.cur = S.starter; S.winner = null; S.turns = 0; S.msg = S.players[S.cur].name + ' fängt an.'; S.msgCls = '';
 }
@@ -877,7 +879,7 @@ function render(){
   $('msg').textContent = S.msg; $('msg').className = S.msgCls;
   if (!isCr(S.mode)){
     $('board').innerHTML = '<div class="players">' + S.players.map((p, i) => {
-      const avg = p.darts ? (p.scored / p.darts * 3).toFixed(1) : '–';
+      const avg = p.darts ? (p.scored / p.darts * 3).toFixed(1).replace('.', ',') : '–';
       const co = (turn && turn.player === i) ? '' : checkout(p.score);
       return '<button class="p panel' + (i === S.cur && S.winner === null ? ' cur' : '') + '" data-i="' + i + '" aria-label="' + esc(p.name) + ' ist dran">' +
         '<div class="bar"><h3>' + esc(p.name) + '</h3><span class="legs">Legs ' + p.legs + '</span></div><div class="body">' +
@@ -1376,14 +1378,22 @@ function hitPos(l, key){
 function streuCard(p){
   const now = p.hits || [], old = p.old || [], hits = stAll ? old.concat(now) : now, off = stAll ? 0 : old.length;
   const open = (p.sums || 0) + (stAll ? p.oldSums || 0 : 0);
-  const dots = hits.map((l, i) => { const [r, a] = hitPos(l, p.name + '|' + (i + off) + '|' + l); return '<circle cx="' + (r * Math.sin(a)).toFixed(1) + '" cy="' + (-r * Math.cos(a)).toFixed(1) + '" r="' + (S.players.length > 3 ? 6.5 : 4.6) + '"/>'; }).join('');
+  const nd = p.darts + (stAll ? p.oldDarts || 0 : 0), ns = p.scored + (stAll ? p.oldScored || 0 : 0), avg = nd ? (ns / nd * 3).toFixed(1).replace('.', ',') : '–';
+  /* je Pfeil zehn Plätze im Feld würfeln und den nehmen, der am weitesten von den anderen weg ist */
+  const xy = [];
+  hits.forEach((l, i) => {
+    let best = null, bd = -1;
+    for (let k = 0; k < 10; k++){ const [r, a] = hitPos(l, p.name + '|' + (i + off) + '|' + l + '|' + k), x = r * Math.sin(a), y = -r * Math.cos(a), d = Math.min(99, ...xy.map(q => Math.hypot(q[0] - x, q[1] - y))); if (d > bd){ bd = d; best = [x, y]; } }
+    xy.push(best);
+  });
+  const dots = xy.map(([x, y]) => '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (S.players.length > 3 ? 6.5 : 4.6) + '"/>').join('');
   const cnt = {}; hits.forEach(l => { const k = l === 'Bull' ? '25' : l.replace(/^[TD]/, ''); if (l !== '–') cnt[k] = (cnt[k] || 0) + 1; });
   const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], c = f => hits.filter(f).length;
   const t = c(l => l[0] === 'T'), d = c(l => l[0] === 'D' || l === 'Bull'), m = c(l => l === '–');
   return '<div class="stp panel"><h3>' + esc(p.name) + (S.winner !== null && S.players[S.winner] === p ? '<small>gewinnt</small>' : '') + '</h3>' +
     '<svg viewBox="-220 -220 440 440" role="img" aria-label="Streubild ' + esc(p.name) + '" font-family="Barlow Condensed,Inter,sans-serif">' + BOARD_SVG + '<g fill="#ffd23f" stroke="#000" stroke-width="1.4">' + dots + '</g></svg>' +
-    '<p>' + (hits.length ? hits.length + (hits.length === 1 ? ' Pfeil' : ' Pfeile') + ' · ' + t + ' Triple · ' + d + ' Doppel · ' + m + ' daneben' + (best && best[1] > 1 ? '<br>Am häufigsten: ' + (best[0] === '25' ? 'Bull' : best[0]) + ' (' + best[1] + '-mal)' : '') : 'Noch keine einzelnen Treffer.') +
-    (open ? '<br>' + open + (open === 1 ? ' Wurf' : ' Würfe') + ' nur als Summe angesagt, hier nicht dabei' : '') + '</p></div>';
+    '<div class="stavg">Schnitt <b>' + avg + '</b></div><p>' + (hits.length ? hits.length + (hits.length === 1 ? ' Pfeil' : ' Pfeile') + ' · ' + t + ' Triple · ' + d + ' Doppel · ' + m + ' daneben' + (best && best[1] > 1 ? '<br>Am häufigsten: ' + (best[0] === '25' ? 'Bull' : best[0]) + ' (' + best[1] + '-mal)' : '') : 'Noch keine einzelnen Treffer.') +
+    (open ? '<br>' + open + (open === 1 ? ' Wurf' : ' Würfe') + ' nur als Summe angesagt, ohne Punkt auf der Scheibe' : '') + '</p></div>';
 }
 function drawStreu(){
   const n = S.players.length, wide = innerWidth > innerHeight, cols = innerWidth < 640 ? 1 : n <= 3 ? n : n === 4 ? (wide ? 4 : 2) : wide ? 4 : 3;
