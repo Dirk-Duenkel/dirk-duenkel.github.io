@@ -297,7 +297,7 @@ details .in{padding:0 20px 18px}
 
   <h3>12. Auf dem Tablet</h3>
   <p>Auf dem iPad passt alles auf einen Bildschirm. Im Querformat ist das Tastenfeld rechts, im Hochformat unten. „Fertig“ und „Korrektur“ sitzen direkt darunter. Spieler, Modus, Ansage, Verlauf, das Feld zum Eintippen und diese Anleitung sind oben im „Menü“. Ist ein Leg gewonnen, wird aus „Fertig“ der Knopf „Neues Leg“.</p>
-  <p><b>Mikro auf dem iPad:</b> Das geht nur in Safari, über die Adresse <code>dirk-duenkel.github.io/dartzaehler-ipad</code>. In Claude gibt es auf dem iPad keine Spracherkennung. Nach jeder Ansage kurz Pause machen, bis der Treffer im Feld steht, dann den nächsten sagen.</p>
+  <p><b>Mikro auf dem iPad:</b> Das geht nur in Safari, nicht in Chrome, über die Adresse <code>dirk-duenkel.github.io/dartzaehler-ipad</code>. In Claude gibt es auf dem iPad keine Spracherkennung. Nach jeder Ansage kurz Pause machen, bis der Treffer im Feld steht, dann den nächsten sagen.</p>
 
   <h3>13. Wenn etwas nicht klappt</h3>
   <p>Der Name bleibt rot: Startwort vergessen oder nicht verstanden. Unter „Gehört“ nachsehen, was angekommen ist. Das Mikro fragt ständig nach Erlaubnis: Die Seite ist als Datei geöffnet, besser die Internetadresse nutzen. Es wird nichts erkannt: Chrome oder Edge nehmen und prüfen, ob das richtige Mikrofon eingestellt ist. Ein Spiel geht nicht verloren, wenn du die Seite schließt, der Browser merkt sich den letzten Stand.</p>
@@ -473,7 +473,7 @@ html.tab,html.tab body{overscroll-behavior:none}
 #sheet #log{max-height:260px}
 @media(max-width:899px){.sbody{grid-template-columns:minmax(0,1fr)}.modes{grid-template-columns:repeat(4,1fr)}#sheet .chips{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
-<dialog id="micbox" aria-labelledby="mbt"><h2 id="mbt"></h2><p id="mbp"></p><div class="mrow"><a id="mba" href="https://dirk-duenkel.github.io/dartzaehler-ipad/" target="_blank" rel="noopener">In Safari öffnen</a><button type="button" class="b2" id="mbc">Schließen</button></div></dialog>
+<dialog id="micbox" aria-labelledby="mbt"><h2 id="mbt"></h2><p id="mbp"></p><div class="mrow"><a id="mba" href="https://dirk-duenkel.github.io/dartzaehler-ipad/" target="_blank" rel="noopener">Seite öffnen</a><button type="button" class="b1" id="mbcopy">Adresse kopieren</button><button type="button" class="b2" id="mbc">Schließen</button></div></dialog>
 <dialog id="sheet" aria-labelledby="stitle">
  <div class="shead"><h2 id="stitle">Menü</h2><button type="button" class="b2" id="snewleg">Neues Leg</button><button type="button" class="b1" id="sclose">Zurück zum Spiel</button></div>
  <div class="sbody" id="sbody"></div>
@@ -987,6 +987,7 @@ function startDict(){
    Safari meldet oft kein fertiges Ergebnis und verstummt im Dauerbetrieb. Deshalb viele kurze Sitzungen:
    Steht der Text 0,7 s still, gilt er als gesagt, wird ausgewertet, und die nächste Sitzung beginnt. */
 const IOS = /iPad|iPhone/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const NOT_SAFARI = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\//.test(navigator.userAgent);   /* Chrome, Firefox, Edge, Opera, Google-App */
 let iosGen = 0, iosTimer = null, iosStall = null, iosGuard = null, iosFast = 0;
 function iosKill(){
   iosGen++; clearTimeout(iosTimer); clearTimeout(iosStall); clearTimeout(iosGuard);
@@ -1020,7 +1021,7 @@ function iosStart(){
     if (gen !== iosGen) return;
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
       want = false; iosGen++; clearTimeout(iosStall); clearTimeout(iosGuard); micUI(false); status('Mikrofon gesperrt.');
-      micHelp('Mikrofon ist gesperrt', 'Bitte zwei Dinge prüfen. Erstens in Safari links in der Adresszeile auf das Seitenmenü tippen und bei den Website-Einstellungen das Mikrofon auf „Erlauben“ stellen. Zweitens in den iPad-Einstellungen unter Allgemein, Tastatur die Diktierfunktion einschalten. Dann die Seite neu laden. (Meldung: ' + e.error + ')', false);
+      micHelp('Mikrofon ist gesperrt', 'Ist das hier Chrome oder ein anderer Browser? Dann bitte Safari nehmen, nur dort geht das Mikro. In Safari zwei Dinge prüfen: Erstens links in der Adresszeile auf das Seitenmenü tippen und bei den Website-Einstellungen das Mikrofon auf „Erlauben“ stellen. Zweitens in den iPad-Einstellungen unter Allgemein, Tastatur die Diktierfunktion einschalten. Dann die Seite neu laden. (Meldung: ' + e.error + ')', true);
     } else if (e.error !== 'no-speech' && e.error !== 'aborted') status('Spracherkennung meldet: ' + e.error);
   };
   r.onend = () => {
@@ -1031,7 +1032,11 @@ function iosStart(){
   };
   try { r.start(); micUI(true); guard(9000); } catch (e) { next(600); }
 }
-function micHelp(h, p, link){ $('mbt').textContent = h; $('mbp').textContent = p; $('mba').hidden = !link; $('mba').style.display = link ? '' : 'none'; if (!$('micbox').open) $('micbox').showModal(); }
+function micHelp(h, p, link){ $('mbt').textContent = h; $('mbp').textContent = p; $('mba').style.display = link && window.claude?.use ? '' : 'none'; $('mbcopy').style.display = link ? '' : 'none'; $('mbcopy').textContent = 'Adresse kopieren'; if (!$('micbox').open) $('micbox').showModal(); }
+$('mbcopy').addEventListener('click', () => {
+  const ok = () => { $('mbcopy').textContent = 'Kopiert, jetzt in Safari einfügen'; }, no = () => { $('mbcopy').textContent = 'Kopieren geht hier nicht, bitte abtippen'; };
+  try { navigator.clipboard.writeText('https://dirk-duenkel.github.io/dartzaehler-ipad/').then(ok, no); } catch (e) { no(); }
+});
 $('mbc').addEventListener('click', () => $('micbox').close());
 /* Browser-Erkennung mit Wachhund: Chrome hört manchmal still auf, ohne sich abzumelden. Dann wird neu gestartet. */
 let lastMicEvt = 0, lastHeard = 0, srGen = 0, watchdog = null;
@@ -1078,8 +1083,8 @@ $('mic').addEventListener('click', e => {
     if (want || dict.active()){ want = false; dict.stop().catch(() => {}); micUI(false); return; }
     want = true; startDict(); return;
   }
-  if (IOS && (window.claude?.use || !SR)){
-    micHelp('Hier geht das Mikrofon nicht', window.claude?.use ? 'In Claude gibt es auf dem iPad keine Spracherkennung für solche Seiten. In Safari geht es. Öffne dort diese Adresse: dirk-duenkel.github.io/dartzaehler-ipad' : 'Dieser Browser kann auf dem iPad keine Spracherkennung. Öffne die Seite bitte in Safari: dirk-duenkel.github.io/dartzaehler-ipad', true);
+  if (IOS && (window.claude?.use || !SR || NOT_SAFARI)){
+    micHelp('Hier geht das Mikrofon nicht', window.claude?.use ? 'In Claude gibt es auf dem iPad keine Spracherkennung für solche Seiten. In Safari geht es. Öffne dort diese Adresse: dirk-duenkel.github.io/dartzaehler-ipad' : 'Chrome und andere Browser bekommen auf dem iPad keine Spracherkennung, das kann dort nur Safari. Öffne die Seite bitte in Safari: dirk-duenkel.github.io/dartzaehler-ipad', true);
     return;
   }
   if (IOS){
