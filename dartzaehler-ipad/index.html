@@ -534,6 +534,7 @@ const WORDS = {null:0,eins:1,ein:1,eine:1,zwei:2,zwo:2,drei:3,vier:4,'fünf':5,s
 const TRI = /^(triple|tripel|trippel|tripple|dreifach|dreifache|dreifachen|t)$/;
 const DBL = /^(doppel|doppelt|doppelte|doppelten|double|dubbel|d)$/;
 const SGL = /^(single|einfach|einfache|einzel|simple|s)$/;
+const FIN = /^([fv]er[td]i(g|ch|sch|k)(e|er|es|t)?|weiter|nächster|nächste|nächstes|ende|wechsel|stop|stopp)$/;
 const MISS = /^(daneben|vorbei|miss|nix|nichts|fehlwurf|fehler)$/;
 const BULLS = /^(bullseye|bullauge)$/;
 const BULL = /^(bull|bulls|bulle|bul)$/;
@@ -671,7 +672,7 @@ function handle(text, typed){
     return;
   }
   if (botBlocks()) return;
-  const fin = ws.some(w => /^(fertig|weiter|nächster|nächste|ende|wechsel)$/.test(w));
+  const fin = ws.some(w => FIN.test(w)) || (!!turn && ws.length === 1 && ws[0] === '40');   /* "fertig" kommt manchmal als "vierzig" an */
   let wi = -1;
   ws.forEach((w, i) => { if (KEY.test(w)) wi = i; });
   if (wi < 0 && !turn && !typed){
@@ -928,7 +929,7 @@ function flashIgnored(){ const t = $('tname'); t.classList.add('ignored'); clear
 function micUI(on){ micOn = on; if (!on) clearFlash(); nameState(); $('mic').classList.toggle('on', on); $('miclbl').textContent = on ? 'Hört zu' : 'Mikro an'; $('mic').setAttribute('aria-pressed', on); }
 /* Erkannte Stücke sammeln und erst nach einer kurzen Sprechpause auswerten */
 /* Endet das Gehörte auf einem fertigen Treffer, wird fast sofort gerechnet, sonst kurz auf den Rest gewartet */
-const DONE_END = /(\d|daneben|vorbei|nix|bull|bulls|bullseye|fertig|weiter|korrektur|punkte|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zehn|zig|zwanzig)\W*$/i;
+const DONE_END = /(\d|daneben|vorbei|nix|bull|bulls|bullseye|[fv]er[td]i(?:g|ch|sch|k)|vierzig|weiter|nächster?|ende|wechsel|stopp?|korrektur|punkte|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zehn|zig|zwanzig)\W*$/i;
 function quick(){ return (turn || training || words(buf).some(w => KEY.test(w))) && DONE_END.test(buf.trim()); }
 let lastFinal = 0, partUsed = '', partTimer = null, lastPart = '';
 /* Wörter von a, die nicht schon am Anfang von b stehen (für Teilstücke, die schon gezählt wurden) */
@@ -1009,8 +1010,12 @@ function iosNew(full, used){
   if (!used) return full;
   const n = x => x.toLowerCase().replace(/[^a-zäöüß0-9]/g, ''), u = n(used);
   if (n(full).startsWith(u)){ let k = 0, c = 0; while (c < u.length && k < full.length) if (n(full[k++])) c++; return full.slice(k).trim(); }
-  const F = full.split(/\s+/), U = used.split(/\s+/);
-  return F.length > U.length ? F.slice(U.length).join(' ') : '';
+  const norm = x => words(x).map(w => TRI.test(w) ? 'triple' : DBL.test(w) ? 'doppel' : KEY.test(w) ? 'score' : w), F = norm(full), U = norm(used);
+  let k = 0; while (k < F.length && k < U.length && F[k] === U[k]) k++;
+  if (k === F.length) return '';                                   /* nur anders geschrieben, z. B. "zwanzig" und "20" */
+  if (k === U.length) return F.slice(k).join(' ');
+  if (k >= 2 && F[0] === 'score') return F.slice(U.length).join(' ');  /* derselbe Satz, von Safari nachgebessert */
+  return full;                                                     /* Safari hat den Text nach einer Pause durch den nächsten ersetzt */
 }
 function iosTake(t){
   t = (ios.carry + ' ' + t).trim(); ios.carry = '';
